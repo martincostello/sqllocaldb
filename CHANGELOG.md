@@ -258,3 +258,36 @@ Added overloads to support specifying the name of the Initial Catalog using the 
 * Drop support for `netstandard2.0` and `net6.0`.
 * Add support for `net462`.
 * Set `IsAotCompatible=true` for `net8.0`.
+
+## SqlLocalDb v5.0.0
+
+### Changes
+
+* Add support for `net10.0`.
+
+## SqlLocalDb v5.0.0
+
+### Changes
+
+* Add support for `net10.0`.
+
+## SqlLocalDb v5.0.1
+
+### Changes
+
+* Support immutable releases when publishing new releases.
+
+## SqlLocalDb v6.0.0
+
+### Changes
+
+* Update Microsoft.Data.SqlClient dependency to
+  [7.0.0](https://github.com/dotnet/SqlClient/releases/tag/v7.0.0).
+
+## SqlLocalDb v7.0.0
+
+### Changes
+
+* Update Microsoft.Data.SqlClient dependency to
+  [8.0.0](https://github.com/dotnet/SqlClient/releases/tag/v8.0.0).
+* Drop support for `net8.0`.
