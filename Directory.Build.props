@@ -21,4 +21,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);419;1570;1573;1574;1584;1591;SA0001;SA1602</NoWarn>
   </PropertyGroup>
+  <ItemGroup Condition="$([System.OperatingSystem]::IsWindows()) != 'true'">
+    <PackageValidationBaselineFrameworkToIgnore Include="net462" />
+  </ItemGroup>
 </Project>
