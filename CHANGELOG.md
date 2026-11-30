@@ -265,12 +265,6 @@ Added overloads to support specifying the name of the Initial Catalog using the 
 
 * Add support for `net10.0`.
 
-## SqlLocalDb v5.0.0
-
-### Changes
-
-* Add support for `net10.0`.
-
 ## SqlLocalDb v5.0.1
 
 ### Changes
