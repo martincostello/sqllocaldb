@@ -21,6 +21,7 @@
     <EmbeddedResource Update="SR.resx" Generator="ResXFileCodeGenerator" LastGenOutput="SR.Designer.cs" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="All" />
     <PackageReference Include="Microsoft.Data.SqlClient" VersionOverride="[8.0.0,)" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" VersionOverride="[10.0.15,)" />
