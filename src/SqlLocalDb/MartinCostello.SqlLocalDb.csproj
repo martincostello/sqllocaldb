@@ -25,6 +25,9 @@
     <PackageReference Include="Microsoft.Data.SqlClient" VersionOverride="[8.0.0,)" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" VersionOverride="[10.0.15,)" />
   </ItemGroup>
+  <ItemGroup Condition="'$([MSBuild]::GetTargetFrameworkIdentifier(`$(TargetFramework)`))' == '.NETFramework'">
+    <PackageReference Include="Microsoft.Bcl.Cryptography" VersionOverride="[10.0.16,)" />
+  </ItemGroup>
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.InteropServices.GuidAttribute">
       <_Parameter1>963628d3-b23b-4b98-9cec-b0a13b00ddef</_Parameter1>
