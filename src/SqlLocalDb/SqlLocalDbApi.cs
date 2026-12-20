@@ -41,6 +41,11 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
     private const int ReservedValue = 0;
 
     /// <summary>
+    /// The number of SQL LocalDB instance names to initially allocate memory for when querying them.
+    /// </summary>
+    private const int InitialInstanceNamesCapacity = 16;
+
+    /// <summary>
     /// The native API. This field is read-only.
     /// </summary>
     private readonly LocalDbInstanceApi _api;
@@ -54,6 +59,11 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
     /// The available versions of SQL Server LocalDB installed on the local machine.
     /// </summary>
     private string[]? _versions;
+
+    /// <summary>
+    /// The latest version of SQL Server LocalDB installed on the local machine.
+    /// </summary>
+    private string? _latestVersion;
 
     /// <summary>
     /// The timeout for stopping an instance of LocalDB.
@@ -193,21 +203,17 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
         {
             EnsurePlatformSupported();
 
-            // Access through property to ensure initialized
-            IReadOnlyList<string> versions = Versions;
-
-            if (versions.Count < 1)
+            // The installed versions are only queried once, so the
+            // latest version only needs to be computed once as well.
+            if (_latestVersion is { } latestVersion)
             {
-                string message = SRHelper.Format(SR.SqlLocalDbApi_NoVersionsFormat, Environment.MachineName);
-                throw new InvalidOperationException(message);
+                return latestVersion;
             }
 
-            // Return the version with the highest number
-            return versions
-                .Select((p) => new Version(p))
-                .OrderBy((p) => p)
-                .Last()
-                .ToString();
+            // Use lazy initialization, as with the Versions property
+            string[] versions = _versions ??= GetLocalDbVersions();
+
+            return _latestVersion = GetLatestVersion(versions);
         }
     }
 
@@ -361,8 +367,10 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
 
         Logger.CreatingInstance(instanceName, version);
 
-        InvokeThrowOnError(
-            () => _api.CreateInstance(version, instanceName, ReservedValue),
+        EnsurePlatformSupported();
+
+        ThrowIfError(
+            _api.CreateInstance(version, instanceName, ReservedValue),
             EventIds.CreatingInstanceFailed,
             instanceName);
 
@@ -535,8 +543,10 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
 
         try
         {
-            InvokeThrowOnError(
-                () => _api.GetInstanceInfo(instanceName, ptrInfo, size),
+            EnsurePlatformSupported();
+
+            ThrowIfError(
+                _api.GetInstanceInfo(instanceName, ptrInfo, size),
                 EventIds.GettingInstanceInfoFailed,
                 instanceName);
 
@@ -577,34 +587,43 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
 
         Logger.GettingInstanceNames();
 
-        // Query the LocalDB API to get the number of instances
-        int count = 0;
-        int hr = _api.GetInstanceNames(0, ref count);
+        string[]? names = null;
 
-        if (hr != 0 &&
-            hr != SqlLocalDbErrors.InsufficientBuffer)
-        {
-            throw GetLocalDbError(hr, EventIds.GettingInstanceNamesFailed);
-        }
-
-        string[] names;
-
-        // Allocate enough memory to receive the instance name array
+        // Rather than first query the LocalDB API to get the number of instances
+        // and then again to get their names, optimistically allocate enough memory
+        // for a typical number of instances so only one call is needed in most cases.
+        // If there are more instances than that, the API returns the number required.
+        int capacity = InitialInstanceNamesCapacity;
         int nameLength = MaxInstanceNameLength;
-        nint ptrNames = Marshal.AllocHGlobal(nameLength * count);
 
-        try
+        while (names is null)
         {
-            InvokeThrowOnError(
-                () => _api.GetInstanceNames(ptrNames, ref count),
-                EventIds.GettingInstanceNamesFailed);
+            int count = capacity;
+            nint ptrNames = Marshal.AllocHGlobal(nameLength * capacity);
 
-            // Read the instance names back from unmanaged memory
-            names = MarshalStringArray(ptrNames, nameLength, count);
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(ptrNames);
+            try
+            {
+                int hr = _api.GetInstanceNames(ptrNames, ref count);
+
+                if (hr == SqlLocalDbErrors.InsufficientBuffer && count > capacity)
+                {
+                    // Try again with enough memory for the number of instances found
+                    capacity = count;
+                }
+                else if (hr != 0)
+                {
+                    throw GetLocalDbError(hr, EventIds.GettingInstanceNamesFailed);
+                }
+                else
+                {
+                    // Read the instance names back from unmanaged memory
+                    names = MarshalStringArray(ptrNames, nameLength, count);
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(ptrNames);
+            }
         }
 
         Logger.GotInstanceNames(names.Length);
@@ -645,8 +664,10 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
 
         try
         {
-            InvokeThrowOnError(
-                () => _api.GetVersionInfo(version, ptrInfo, size),
+            EnsurePlatformSupported();
+
+            ThrowIfError(
+                _api.GetVersionInfo(version, ptrInfo, size),
                 EventIds.GettingVersionInfoFailed);
 
             info = Marshal.PtrToStructure<LocalDbVersionInfo>(ptrInfo);
@@ -774,8 +795,8 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
             // Copy the SID binary form to unmanaged memory
             Marshal.Copy(binaryForm, 0, ptrSid, binaryForm.Length);
 
-            InvokeThrowOnError(
-                () => _api.ShareInstance(ptrSid, instanceName, sharedInstanceName, ReservedValue),
+            ThrowIfError(
+                _api.ShareInstance(ptrSid, instanceName, sharedInstanceName, ReservedValue),
                 EventIds.SharingInstanceFailed,
                 instanceName);
 
@@ -815,8 +836,10 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
         int size = LocalDbInstanceApi.MaximumSqlConnectionStringBufferLength + 1;
         var buffer = new StringBuilder(size);
 
-        InvokeThrowOnError(
-            () => _api.StartInstance(instanceName, ReservedValue, buffer, ref size),
+        EnsurePlatformSupported();
+
+        ThrowIfError(
+            _api.StartInstance(instanceName, ReservedValue, buffer, ref size),
             EventIds.StartingInstanceFailed,
             instanceName);
 
@@ -844,7 +867,9 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
     {
         Logger.StartingTracing();
 
-        InvokeThrowOnError(_api.StartTracing, EventIds.StartingTracingFailed);
+        EnsurePlatformSupported();
+
+        ThrowIfError(_api.StartTracing(), EventIds.StartingTracingFailed);
 
         Logger.StartedTracing();
     }
@@ -956,8 +981,10 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
         Logger.StoppingInstance(instanceName, theTimeout, options);
         Stopwatch stopwatch = Stopwatch.StartNew();
 
-        InvokeThrowOnError(
-            () => _api.StopInstance(instanceName, options, (int)theTimeout.TotalSeconds),
+        EnsurePlatformSupported();
+
+        ThrowIfError(
+            _api.StopInstance(instanceName, options, (int)theTimeout.TotalSeconds),
             EventIds.StoppingInstanceFailed,
             instanceName);
 
@@ -983,7 +1010,9 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
     {
         Logger.StoppingTracing();
 
-        InvokeThrowOnError(_api.StopTracing, EventIds.StoppingTracingFailed);
+        EnsurePlatformSupported();
+
+        ThrowIfError(_api.StopTracing(), EventIds.StoppingTracingFailed);
 
         Logger.StoppedTracing();
     }
@@ -1012,8 +1041,10 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
 
         Logger.UnsharingInstance(instanceName);
 
-        InvokeThrowOnError(
-            () => _api.UnshareInstance(instanceName, ReservedValue),
+        EnsurePlatformSupported();
+
+        ThrowIfError(
+            _api.UnshareInstance(instanceName, ReservedValue),
             EventIds.UnsharingInstanceFailed,
             instanceName);
 
@@ -1032,6 +1063,39 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
         {
             throw new PlatformNotSupportedException(SR.SqlLocalDbApi_PlatformNotSupported);
         }
+    }
+
+    /// <summary>
+    /// Returns the version string for the latest of the specified versions of SQL Server LocalDB.
+    /// </summary>
+    /// <param name="versions">The installed versions of SQL Server LocalDB.</param>
+    /// <returns>
+    /// The version string for the version in <paramref name="versions"/> with the highest number.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="versions"/> is empty.
+    /// </exception>
+    internal static string GetLatestVersion(string[] versions)
+    {
+        if (versions.Length < 1)
+        {
+            string message = SRHelper.Format(SR.SqlLocalDbApi_NoVersionsFormat, Environment.MachineName);
+            throw new InvalidOperationException(message);
+        }
+
+        var latest = new Version(versions[0]);
+
+        for (int i = 1; i < versions.Length; i++)
+        {
+            var version = new Version(versions[i]);
+
+            if (version > latest)
+            {
+                latest = version;
+            }
+        }
+
+        return latest.ToString();
     }
 
     /// <summary>
@@ -1344,20 +1408,13 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
     }
 
     /// <summary>
-    /// Invokes the specified delegate, throwing an exception if the delegate does not return zero.
+    /// Throws an exception if the specified HRESULT returned by the LocalDB API is not zero.
     /// </summary>
-    /// <param name="func">A delegate to a method to invoke.</param>
+    /// <param name="hr">The HRESULT returned by the LocalDB API.</param>
     /// <param name="eventId">The trace event Id if a non-zero value is returned.</param>
     /// <param name="instanceName">The name of the instance that caused the error, if any.</param>
-    /// <exception cref="PlatformNotSupportedException">
-    /// The method is called from a non-Windows operating system.
-    /// </exception>
-    private void InvokeThrowOnError(Func<int> func, EventId eventId, string instanceName = "")
+    private void ThrowIfError(int hr, EventId eventId, string instanceName = "")
     {
-        EnsurePlatformSupported();
-
-        int hr = func();
-
         if (hr != 0)
         {
             throw GetLocalDbError(hr, eventId, instanceName);

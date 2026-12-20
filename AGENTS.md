@@ -10,7 +10,7 @@ This file provides guidance to coding agents when working with code in this repo
 - For a single test or filtered run, disable coverage or the run will fail the repository's coverage thresholds before the filtered result is useful. Verified pattern:
 
   ```powershell
-  dotnet test .\tests\SqlLocalDb.Tests\MartinCostello.SqlLocalDb.Tests.csproj --configuration Release -f net10.0 --filter "FullyQualifiedName~MartinCostello.SqlLocalDb.AssemblyTests" /p:CollectCoverage=false
+  dotnet test .\tests\SqlLocalDb.Tests\MartinCostello.SqlLocalDb.Tests.csproj --configuration Release -f net11.0 --filter "FullyQualifiedName~MartinCostello.SqlLocalDb.AssemblyTests" /p:CollectCoverage=false
   ```
 
 - `dotnet build .\SqlLocalDb.slnx -c Release` is the quickest local way to run the C# analyzers wired in through the solution and shared props.

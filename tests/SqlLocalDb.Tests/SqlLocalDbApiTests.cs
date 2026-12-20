@@ -165,6 +165,7 @@ public class SqlLocalDbApiTests(ITestOutputHelper outputHelper)
 
         // Act and Assert
         Assert.Throws<InvalidOperationException>(() => actual.CreateInstance("name"));
+        Assert.Throws<InvalidOperationException>(() => actual.CreateInstance("name", "11.0"));
         Assert.Throws<InvalidOperationException>(() => actual.DeleteInstance("name"));
         Assert.Throws<InvalidOperationException>(() => actual.DeleteUserInstances());
         Assert.Throws<InvalidOperationException>(actual.GetDefaultInstance);
@@ -181,6 +182,29 @@ public class SqlLocalDbApiTests(ITestOutputHelper outputHelper)
         Assert.Throws<InvalidOperationException>(() => actual.StopInstance("name"));
         Assert.Throws<InvalidOperationException>(actual.StopTracing);
         Assert.Throws<InvalidOperationException>(() => actual.UnshareInstance("name"));
+    }
+
+    [Theory]
+    [InlineData(new[] { "11.0" }, "11.0")]
+    [InlineData(new[] { "11.0", "15.0" }, "15.0")]
+    [InlineData(new[] { "15.0", "11.0" }, "15.0")]
+    [InlineData(new[] { "12.0", "17.0", "15.0" }, "17.0")]
+    [InlineData(new[] { "15.0.4382.1", "15.0", "9.0" }, "15.0.4382.1")]
+    [InlineData(new[] { "9.0", "10.0" }, "10.0")]
+    public void GetLatestVersion_Returns_The_Highest_Version(string[] versions, string expected)
+    {
+        // Act
+        string actual = SqlLocalDbApi.GetLatestVersion(versions);
+
+        // Assert
+        actual.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void GetLatestVersion_Throws_If_No_Versions()
+    {
+        // Act and Assert
+        Assert.Throws<InvalidOperationException>(() => SqlLocalDbApi.GetLatestVersion([]));
     }
 
     [WindowsOnlyFact]
