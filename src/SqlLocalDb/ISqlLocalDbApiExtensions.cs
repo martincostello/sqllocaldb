@@ -60,7 +60,7 @@ public static class ISqlLocalDbApiExtensions
 
         IReadOnlyList<string> instanceNames = api.GetInstanceNames();
 
-        var instances = new List<ISqlLocalDbInstanceInfo>();
+        var instances = new List<ISqlLocalDbInstanceInfo>(instanceNames?.Count ?? 0);
 
         if (instanceNames != null)
         {
@@ -90,7 +90,7 @@ public static class ISqlLocalDbApiExtensions
         ArgumentNullException.ThrowIfNull(api);
 
         IReadOnlyList<string> versionNames = api.Versions;
-        var versions = new List<ISqlLocalDbVersionInfo>();
+        var versions = new List<ISqlLocalDbVersionInfo>(versionNames?.Count ?? 0);
 
         if (versionNames != null)
         {

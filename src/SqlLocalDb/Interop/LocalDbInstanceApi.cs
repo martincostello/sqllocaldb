@@ -37,13 +37,6 @@ internal sealed class LocalDbInstanceApi : IDisposable
     /// </summary>
     private const int LocalDbTruncateErrorMessage = 1;
 
-#if NETFRAMEWORK
-    /// <summary>
-    /// An array containing the null character. This field is read-only.
-    /// </summary>
-    private static readonly char[] _nullArray = ['\0'];
-#endif
-
 #if NET10_0_OR_GREATER
     /// <summary>
     /// Synchronization object to protect loading the native library and its functions. This field is read-only.
@@ -191,11 +184,26 @@ internal sealed class LocalDbInstanceApi : IDisposable
     internal static string MarshalString(byte[] bytes)
     {
         Debug.Assert(bytes != null, "bytes cannot be null.");
-#if NET
-        return Encoding.Unicode.GetString(bytes).TrimEnd('\0');
+
+#if NETFRAMEWORK
+        int length = bytes!.Length;
 #else
-        return Encoding.Unicode.GetString(bytes).TrimEnd(_nullArray);
+        int length = bytes.Length;
 #endif
+
+        // Exclude any trailing null characters before decoding so that only a single
+        // string of the required length is allocated, rather than decoding the entire
+        // buffer and then trimming it. An odd number of bytes cannot end with a
+        // complete null character, so in that case there is nothing to trim.
+        if ((length & 1) == 0)
+        {
+            while (length > 0 && bytes[length - 1] == 0 && bytes[length - 2] == 0)
+            {
+                length -= sizeof(char);
+            }
+        }
+
+        return Encoding.Unicode.GetString(bytes, 0, length);
     }
 
     /// <summary>
@@ -207,10 +215,14 @@ internal sealed class LocalDbInstanceApi : IDisposable
     /// <returns>The HRESULT returned by the LocalDB API.</returns>
     internal int CreateInstance(string wszVersion, string pInstanceName, int dwFlags)
     {
-        return EnsureFunctionAndInvoke(
-            "LocalDBCreateInstance",
-            ref _localDBCreateInstance,
-            (function) => function(wszVersion, pInstanceName, dwFlags));
+        var function = EnsureFunction("LocalDBCreateInstance", ref _localDBCreateInstance);
+
+        if (function == null)
+        {
+            return SqlLocalDbErrors.NotInstalled;
+        }
+
+        return function(wszVersion, pInstanceName, dwFlags);
     }
 
     /// <summary>
@@ -221,10 +233,14 @@ internal sealed class LocalDbInstanceApi : IDisposable
     /// <returns>The HRESULT returned by the LocalDB API.</returns>
     internal int DeleteInstance(string pInstanceName, int dwFlags)
     {
-        return EnsureFunctionAndInvoke(
-            "LocalDBDeleteInstance",
-            ref _localDBDeleteInstance,
-            (function) => function(pInstanceName, dwFlags));
+        var function = EnsureFunction("LocalDBDeleteInstance", ref _localDBDeleteInstance);
+
+        if (function == null)
+        {
+            return SqlLocalDbErrors.NotInstalled;
+        }
+
+        return function(pInstanceName, dwFlags);
     }
 
     /// <summary>
@@ -238,10 +254,14 @@ internal sealed class LocalDbInstanceApi : IDisposable
     /// <returns>The HRESULT returned by the LocalDB API.</returns>
     internal int GetInstanceInfo(string wszInstanceName, nint pInstanceInfo, int dwInstanceInfoSize)
     {
-        return EnsureFunctionAndInvoke(
-            "LocalDBGetInstanceInfo",
-            ref _localDBGetInstanceInfo,
-            (function) => function(wszInstanceName, pInstanceInfo, dwInstanceInfoSize));
+        var function = EnsureFunction("LocalDBGetInstanceInfo", ref _localDBGetInstanceInfo);
+
+        if (function == null)
+        {
+            return SqlLocalDbErrors.NotInstalled;
+        }
+
+        return function(wszInstanceName, pInstanceInfo, dwInstanceInfoSize);
     }
 
     /// <summary>
@@ -305,10 +325,14 @@ internal sealed class LocalDbInstanceApi : IDisposable
     /// <returns>The HRESULT returned by the LocalDB API.</returns>
     internal int GetVersionInfo(string wszVersionName, nint pVersionInfo, int dwVersionInfoSize)
     {
-        return EnsureFunctionAndInvoke(
-            "LocalDBGetVersionInfo",
-            ref _localDBGetVersionInfo,
-            (function) => function(wszVersionName, pVersionInfo, dwVersionInfoSize));
+        var function = EnsureFunction("LocalDBGetVersionInfo", ref _localDBGetVersionInfo);
+
+        if (function == null)
+        {
+            return SqlLocalDbErrors.NotInstalled;
+        }
+
+        return function(wszVersionName, pVersionInfo, dwVersionInfoSize);
     }
 
     /// <summary>
@@ -343,10 +367,14 @@ internal sealed class LocalDbInstanceApi : IDisposable
     /// <returns>The HRESULT returned by the LocalDB API.</returns>
     internal int ShareInstance(nint pOwnerSID, string pInstancePrivateName, string pInstanceSharedName, int dwFlags)
     {
-        return EnsureFunctionAndInvoke(
-            "LocalDBShareInstance",
-            ref _localDBShareInstance,
-            (function) => function(pOwnerSID, pInstancePrivateName, pInstanceSharedName, dwFlags));
+        var function = EnsureFunction("LocalDBShareInstance", ref _localDBShareInstance);
+
+        if (function == null)
+        {
+            return SqlLocalDbErrors.NotInstalled;
+        }
+
+        return function(pOwnerSID, pInstancePrivateName, pInstanceSharedName, dwFlags);
     }
 
     /// <summary>
@@ -380,10 +408,14 @@ internal sealed class LocalDbInstanceApi : IDisposable
     /// <returns>The HRESULT returned by the LocalDB API.</returns>
     internal int StartTracing()
     {
-        return EnsureFunctionAndInvoke(
-            "LocalDBStartTracing",
-            ref _localDBStartTracing,
-            static (function) => function());
+        var function = EnsureFunction("LocalDBStartTracing", ref _localDBStartTracing);
+
+        if (function == null)
+        {
+            return SqlLocalDbErrors.NotInstalled;
+        }
+
+        return function();
     }
 
     /// <summary>
@@ -398,10 +430,14 @@ internal sealed class LocalDbInstanceApi : IDisposable
     /// <returns>The HRESULT returned by the LocalDB API.</returns>
     internal int StopInstance(string pInstanceName, StopInstanceOptions options, int ulTimeout)
     {
-        return EnsureFunctionAndInvoke(
-            "LocalDBStopInstance",
-            ref _localDBStopInstance,
-            (function) => function(pInstanceName, (int)options, ulTimeout));
+        var function = EnsureFunction("LocalDBStopInstance", ref _localDBStopInstance);
+
+        if (function == null)
+        {
+            return SqlLocalDbErrors.NotInstalled;
+        }
+
+        return function(pInstanceName, (int)options, ulTimeout);
     }
 
     /// <summary>
@@ -411,10 +447,14 @@ internal sealed class LocalDbInstanceApi : IDisposable
     /// <returns>The HRESULT returned by the LocalDB API.</returns>
     internal int StopTracing()
     {
-        return EnsureFunctionAndInvoke(
-            "LocalDBStopTracing",
-            ref _localDBStopTracing,
-            static (function) => function());
+        var function = EnsureFunction("LocalDBStopTracing", ref _localDBStopTracing);
+
+        if (function == null)
+        {
+            return SqlLocalDbErrors.NotInstalled;
+        }
+
+        return function();
     }
 
     /// <summary>
@@ -429,10 +469,14 @@ internal sealed class LocalDbInstanceApi : IDisposable
     /// <returns>The HRESULT returned by the LocalDB API.</returns>
     internal int UnshareInstance(string pInstanceName, int dwFlags)
     {
-        return EnsureFunctionAndInvoke(
-            "LocalDBUnshareInstance",
-            ref _localDBUnshareInstance,
-            (function) => function(pInstanceName, dwFlags));
+        var function = EnsureFunction("LocalDBUnshareInstance", ref _localDBUnshareInstance);
+
+        if (function == null)
+        {
+            return SqlLocalDbErrors.NotInstalled;
+        }
+
+        return function(pInstanceName, dwFlags);
     }
 
     /// <summary>
@@ -568,24 +612,6 @@ internal sealed class LocalDbInstanceApi : IDisposable
         }
 
         return function;
-    }
-
-    /// <summary>
-    /// Ensures that the specified delegate to an unmanaged function is initialized and invokes the specified callback delegate if it does.
-    /// </summary>
-    /// <typeparam name="T">The type of the delegate representing the unmanaged function.</typeparam>
-    /// <param name="functionName">The name of the unmanaged function to ensure is loaded.</param>
-    /// <param name="function">A reference to a location to ensure contains a delegate for the specified function name.</param>
-    /// <param name="callback">A delegate to a callback method to invoke with the function if initialized.</param>
-    /// <returns>
-    /// The <see cref="int"/> result of invoking <paramref name="callback"/>, if the function was
-    /// initialized; otherwise the value of <see cref="SqlLocalDbErrors.NotInstalled"/> is returned.
-    /// </returns>
-    private int EnsureFunctionAndInvoke<T>(string functionName, ref T? function, Func<T, int> callback)
-        where T : class, Delegate?
-    {
-        function = EnsureFunction(functionName, ref function);
-        return function == null ? SqlLocalDbErrors.NotInstalled : callback(function);
     }
 
     /// <summary>

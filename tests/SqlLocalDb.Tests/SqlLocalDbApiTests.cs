@@ -95,6 +95,41 @@ public class SqlLocalDbApiTests(ITestOutputHelper outputHelper)
     }
 
     [WindowsOnlyFact]
+    public void Can_Get_Instance_Names_If_More_Instances_Exist_Than_Initially_Allocated_For()
+    {
+        // Arrange - Create more instances than names are optimistically allocated for
+        using var api = new SqlLocalDbApi(_loggerFactory);
+
+        string[] expected = [.. Enumerable.Range(0, 20).Select((_) => Guid.NewGuid().ToString())];
+
+        try
+        {
+            foreach (string instanceName in expected)
+            {
+                api.CreateInstance(instanceName);
+            }
+
+            // Act
+            IReadOnlyList<string> actual = api.GetInstanceNames();
+
+            // Assert
+            actual.Count.ShouldBeGreaterThanOrEqualTo(expected.Length);
+
+            foreach (string instanceName in expected)
+            {
+                actual.ShouldContain(instanceName, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+        finally
+        {
+            foreach (string instanceName in expected)
+            {
+                api.DeleteInstanceInternal(instanceName, throwIfNotFound: false, deleteFiles: true);
+            }
+        }
+    }
+
+    [WindowsOnlyFact]
     public void Can_Test_Whether_Instances_Exist()
     {
         // Arrange
