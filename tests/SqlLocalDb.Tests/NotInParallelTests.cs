@@ -15,6 +15,41 @@ public class NotInParallelTests(ITestOutputHelper outputHelper)
 {
     private readonly ILoggerFactory _loggerFactory = outputHelper.ToLoggerFactory();
 
+    [WindowsOnlyFact]
+    public void Can_Get_Instance_Names_If_More_Instances_Exist_Than_Initially_Allocated_For()
+    {
+        // Arrange - Create more instances than names are optimistically allocated for
+        using var api = new SqlLocalDbApi(_loggerFactory);
+
+        string[] expected = [.. Enumerable.Range(0, 17).Select((_) => Guid.NewGuid().ToString())];
+
+        try
+        {
+            foreach (string instanceName in expected)
+            {
+                api.CreateInstance(instanceName);
+            }
+
+            // Act
+            IReadOnlyList<string> actual = api.GetInstanceNames();
+
+            // Assert
+            actual.Count.ShouldBeGreaterThanOrEqualTo(expected.Length);
+
+            foreach (string instanceName in expected)
+            {
+                actual.ShouldContain(instanceName, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+        finally
+        {
+            foreach (string instanceName in expected)
+            {
+                api.DeleteInstanceInternal(instanceName, throwIfNotFound: false, deleteFiles: true);
+            }
+        }
+    }
+
     [WindowsCIOnlyFact(Skip = "Causes test flakiness")]
     public void Can_Delete_User_Instances()
     {

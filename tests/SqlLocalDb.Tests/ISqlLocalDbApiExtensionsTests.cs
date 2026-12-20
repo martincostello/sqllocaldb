@@ -233,6 +233,23 @@ public class ISqlLocalDbApiExtensionsTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public void GetInstances_Returns_Empty_If_Instance_Names_Is_Null()
+    {
+        // Arrange
+        var api = Substitute.For<ISqlLocalDbApi>();
+
+        api.GetInstanceNames()
+           .Returns((IReadOnlyList<string>)null!);
+
+        // Act
+        IReadOnlyList<ISqlLocalDbInstanceInfo> actual = api.GetInstances();
+
+        // Assert
+        actual.ShouldNotBeNull();
+        actual.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void GetVersions_Throws_If_Api_Is_Null()
     {
         // Arrange
@@ -264,6 +281,23 @@ public class ISqlLocalDbApiExtensionsTests(ITestOutputHelper outputHelper)
     {
         // Arrange
         var api = Substitute.For<ISqlLocalDbApi>();
+
+        // Act
+        IReadOnlyList<ISqlLocalDbVersionInfo> actual = api.GetVersions();
+
+        // Assert
+        actual.ShouldNotBeNull();
+        actual.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void GetVersions_Returns_Empty_If_Versions_Is_Null()
+    {
+        // Arrange
+        var api = Substitute.For<ISqlLocalDbApi>();
+
+        api.Versions
+           .Returns((IReadOnlyList<string>)null!);
 
         // Act
         IReadOnlyList<ISqlLocalDbVersionInfo> actual = api.GetVersions();

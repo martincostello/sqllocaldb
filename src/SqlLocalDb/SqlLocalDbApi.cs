@@ -213,26 +213,7 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
             // Use lazy initialization, as with the Versions property
             string[] versions = _versions ??= GetLocalDbVersions();
 
-            if (versions.Length < 1)
-            {
-                string message = SRHelper.Format(SR.SqlLocalDbApi_NoVersionsFormat, Environment.MachineName);
-                throw new InvalidOperationException(message);
-            }
-
-            // Return the version with the highest number
-            var latest = new Version(versions[0]);
-
-            for (int i = 1; i < versions.Length; i++)
-            {
-                var version = new Version(versions[i]);
-
-                if (version > latest)
-                {
-                    latest = version;
-                }
-            }
-
-            return _latestVersion = latest.ToString();
+            return _latestVersion = GetLatestVersion(versions);
         }
     }
 
@@ -1082,6 +1063,39 @@ public sealed class SqlLocalDbApi : ISqlLocalDbApi, ISqlLocalDbApiAdapter, IDisp
         {
             throw new PlatformNotSupportedException(SR.SqlLocalDbApi_PlatformNotSupported);
         }
+    }
+
+    /// <summary>
+    /// Returns the version string for the latest of the specified versions of SQL Server LocalDB.
+    /// </summary>
+    /// <param name="versions">The installed versions of SQL Server LocalDB.</param>
+    /// <returns>
+    /// The version string for the version in <paramref name="versions"/> with the highest number.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="versions"/> is empty.
+    /// </exception>
+    internal static string GetLatestVersion(string[] versions)
+    {
+        if (versions.Length < 1)
+        {
+            string message = SRHelper.Format(SR.SqlLocalDbApi_NoVersionsFormat, Environment.MachineName);
+            throw new InvalidOperationException(message);
+        }
+
+        var latest = new Version(versions[0]);
+
+        for (int i = 1; i < versions.Length; i++)
+        {
+            var version = new Version(versions[i]);
+
+            if (version > latest)
+            {
+                latest = version;
+            }
+        }
+
+        return latest.ToString();
     }
 
     /// <summary>
